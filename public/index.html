@@ -1,0 +1,56 @@
+<!-- Rename to index.html and place inside the public folder. -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Accounting and finance consulting for businesses and individuals in the UK and Nigeria.">
+  <title>Vivienne Essien | Accounting & Finance Consultant</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/">VIVIENNE ESSIEN<span>ACCOUNTING & FINANCE CONSULTANT</span></a>
+  <nav><a href="#about">About</a><a href="#services">Services</a><a href="#approach">Approach</a><a class="nav-cta" href="#book">Book a consultation</a></nav>
+</header>
+<main>
+<section class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow">UK · NIGERIA · ACCOUNTING · FINANCE</p>
+    <h1>Clarity for your numbers.<br><em>Confidence</em> in your decisions.</h1>
+    <p class="lead">Practical accounting and finance support to help you understand your numbers, strengthen your processes and make informed business decisions.</p>
+    <div class="hero-actions"><a class="button" href="#book">Request a consultation</a><a class="text-link" href="#services">Explore services ↗</a></div>
+  </div>
+  <div class="hero-art"><div class="monogram">VE</div><p>CLARITY. CONTROL. CONFIDENCE.</p></div>
+</section>
+<section class="intro" id="about">
+  <p class="eyebrow">A PROFESSIONAL PARTNER IN FINANCE</p>
+  <h2>Good financial decisions begin with a clear picture.</h2>
+  <p>I'm Vivienne Essien, an accounting and finance professional with experience across accounts payable, financial operations, internal controls and audit-related work. I bring a structured, thoughtful approach to helping organisations improve financial visibility and strengthen day-to-day processes.</p>
+</section>
+<section class="services-section" id="services">
+  <div class="section-heading"><div><p class="eyebrow">HOW I CAN HELP</p><h2>Services</h2></div><p>Focused support shaped around your organisation's needs.</p></div>
+  <div class="service-grid">
+    <article class="service-card"><span>01</span><h3>Bookkeeping & accounting support</h3><p>Support with transaction processing, reconciliations, supplier records and organised finance workflows.</p></article>
+    <article class="service-card"><span>02</span><h3>Financial reporting & analysis</h3><p>Clearer reporting, variance analysis and practical insight to support better decisions.</p></article>
+    <article class="service-card"><span>03</span><h3>Internal controls review</h3><p>Review of finance processes and controls, with recommendations to address gaps and reduce avoidable errors.</p></article>
+    <article class="service-card"><span>04</span><h3>Internal audit support</h3><p>Risk-focused process reviews, documentation and support with audit readiness and follow-up actions.</p></article>
+    <article class="service-card"><span>05</span><h3>Finance process improvement</h3><p>Practical improvements to workflows, month-end routines, reconciliations and finance administration.</p></article>
+    <article class="service-card"><span>06</span><h3>Business finance health check</h3><p>A structured look at financial records and reporting processes to identify opportunities to improve visibility.</p></article>
+  </div>
+  <p class="scope-note">Services are consultancy and support services, not statutory external audit or regulated assurance engagements. Scope and availability are agreed before work begins.</p>
+</section>
+<section class="approach" id="approach"><p class="eyebrow">THE WORKING STYLE</p><h2>Clear, considered, practical.</h2><div class="approach-grid"><div><b>01 / Understand</b><p>Start with your objectives, current processes and the questions you need answered.</p></div><div><b>02 / Assess</b><p>Review the information and workflows relevant to the agreed scope.</p></div><div><b>03 / Improve</b><p>Set out practical findings, priorities and next steps in plain language.</p></div></div></section>
+<section class="booking" id="book"><div><p class="eyebrow">LET'S TALK</p><h2>Request a consultation</h2><p>Tell me a little about what you need. Your request will be reviewed and the appointment will only be confirmed once agreed.</p><p class="small">Please do not submit bank details, passwords, identity documents or confidential financial records through this form.</p></div>
+<form id="bookingForm" class="booking-form">
+  <label>Full name<input name="name" required maxlength="120"></label>
+  <label>Email address<input name="email" type="email" required maxlength="200"></label>
+  <label>Where are you based?<select name="country" required><option value="">Choose one</option><option>United Kingdom</option><option>Nigeria</option><option>Other</option></select></label>
+  <label>Service required<select name="service" required><option value="">Choose a service</option><option>Bookkeeping & accounting support</option><option>Financial reporting & analysis</option><option>Internal controls review</option><option>Internal audit support</option><option>Finance process improvement</option><option>Business finance health check</option></select></label>
+  <div class="form-row"><label>Preferred date<input type="date" name="preferred_date" required></label><label>Preferred time / time zone<input name="preferred_time" placeholder="e.g. 10:00 UK time" required maxlength="40"></label></div>
+  <label>How can I help? <span class="optional">(optional)</span><textarea name="message" rows="4" maxlength="1500" placeholder="A brief overview — please avoid confidential information."></textarea></label>
+  <button class="button" type="submit">Send consultation request</button><p id="formMessage" class="form-message" role="status"></p>
+</form></section>
+</main>
+<footer><a class="brand" href="/">VIVIENNE ESSIEN<span>ACCOUNTING & FINANCE CONSULTANT</span></a><p>Clarity. Control. Confidence.</p><div><a href="/privacy.html">Privacy notice</a><span>© <span id="year"></span> Vivienne Essien</span></div></footer>
+<script src="script.js"></script>
+</body></html>
