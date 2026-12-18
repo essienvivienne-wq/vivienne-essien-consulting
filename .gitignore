@@ -1,0 +1,7 @@
+# Rename to .gitignore
+node_modules/
+.env
+data/
+*.sqlite
+*.db
+.DS_Store
