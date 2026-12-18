@@ -267,11 +267,19 @@ app.post("/api/admin/login", adminLoginLimiter, async (req, res) => {
       process.env.ADMIN_PASSWORD_HASH
     );
 
-    if (!validUser || !validPassword) {
-      return res.status(401).json({
-        error: "Incorrect login details."
-      });
-    }
+    if (!validUser) {
+  console.log("Admin login diagnostic: username mismatch");
+  return res.status(401).json({
+    error: "Incorrect login details."
+  });
+}
+
+if (!validPassword) {
+  console.log("Admin login diagnostic: password mismatch");
+  return res.status(401).json({
+    error: "Incorrect login details."
+  });
+}
 
     req.session.regenerate((error) => {
       if (error) {
