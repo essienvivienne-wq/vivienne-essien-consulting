@@ -5,48 +5,35 @@ const express = require("express");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const session = require("express-session");
-const SQLiteStore = require("connect-sqlite3")(session);
+const PgSession = require("connect-pg-simple")(session);
+const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
-const Database = require("better-sqlite3");
 const path = require("path");
-const fs = require("fs");
 
 const app = express();
 
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = path.resolve(process.env.DATA_DIR || "./data");
-const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, "bookings.db");
 
-// Create the database directory automatically.
-fs.mkdirSync(DATA_DIR, { recursive: true });
+if (!process.env.DATABASE_URL) {
+  throw new Error("DATABASE_URL must be configured.");
+}
 
-// Require a proper session secret in production.
 if (
   process.env.NODE_ENV === "production" &&
   (!process.env.SESSION_SECRET ||
-   process.env.SESSION_SECRET === "replace-this-before-deployment")
+    process.env.SESSION_SECRET === "replace-this-before-deployment")
 ) {
   throw new Error("A secure SESSION_SECRET must be configured.");
 }
 
-const db = new Database(DB_PATH);
+// Connect to Neon PostgreSQL.
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL
+});
 
-db.pragma("journal_mode = WAL");
-
-db.exec(`
-  CREATE TABLE IF NOT EXISTS bookings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    email TEXT NOT NULL,
-    country TEXT NOT NULL,
-    service TEXT NOT NULL,
-    preferred_date TEXT NOT NULL,
-    preferred_time TEXT NOT NULL,
-    message TEXT DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'Pending',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-`);
+pool.on("error", (error) => {
+  console.error("Unexpected database pool error:", error);
+});
 
 app.set("trust proxy", 1);
 
@@ -64,11 +51,14 @@ app.use(rateLimit({
   limit: 100
 }));
 
+// Store admin sessions in PostgreSQL.
 app.use(session({
-  store: new SQLiteStore({
-    db: "sessions.sqlite",
-    dir: DATA_DIR
+  store: new PgSession({
+    pool,
+    tableName: "user_sessions",
+    createTableIfMissing: true
   }),
+  name: "connect.sid",
   secret: process.env.SESSION_SECRET || "development-only-secret-change-me",
   resave: false,
   saveUninitialized: false,
@@ -102,79 +92,28 @@ function requireAdmin(req, res, next) {
 }
 
 // Health check
-app.get("/api/health", (req, res) => {
-  res.json({ status: "ok" });
+app.get("/api/health", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+
+    res.json({
+      status: "ok",
+      database: "connected"
+    });
+  } catch (error) {
+    console.error("Health check error:", error);
+
+    res.status(503).json({
+      status: "error",
+      database: "unavailable"
+    });
+  }
 });
 
 // Submit a consultation request
-app.post("/api/bookings", (req, res) => {
-  const {
-    name,
-    email,
-    country,
-    service,
-    preferred_date,
-    preferred_time,
-    message
-  } = req.body;
-
-  if (
-    !name ||
-    !email ||
-    !country ||
-    !service ||
-    !preferred_date ||
-    !preferred_time
-  ) {
-    return res.status(400).json({
-      error: "Please complete all required fields."
-    });
-  }
-
-  if (
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-    !services.includes(service)
-  ) {
-    return res.status(400).json({
-      error: "Please check your email address and selected service."
-    });
-  }
-
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(preferred_date);
-
-  if (!dateMatch) {
-    return res.status(400).json({
-      error: "Please select a valid date."
-    });
-  }
-
-  const requestedDate = new Date(
-    Number(dateMatch[1]),
-    Number(dateMatch[2]) - 1,
-    Number(dateMatch[3])
-  );
-
-  if (
-    requestedDate.getFullYear() !== Number(dateMatch[1]) ||
-    requestedDate.getMonth() !== Number(dateMatch[2]) - 1 ||
-    requestedDate.getDate() !== Number(dateMatch[3])
-  ) {
-    return res.status(400).json({
-      error: "Please select a valid date."
-    });
-  }
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  if (requestedDate < today) {
-    return res.status(400).json({
-      error: "Please choose a future date."
-    });
-  }
-
-  const result = db.prepare(`
-    INSERT INTO bookings (
+app.post("/api/bookings", async (req, res) => {
+  try {
+    const {
       name,
       email,
       country,
@@ -182,22 +121,112 @@ app.post("/api/bookings", (req, res) => {
       preferred_date,
       preferred_time,
       message
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    String(name).trim().slice(0, 120),
-    String(email).trim().slice(0, 200),
-    String(country).slice(0, 80),
-    service,
-    preferred_date,
-    String(preferred_time).slice(0, 40),
-    String(message || "").trim().slice(0, 1500)
-  );
+    } = req.body;
 
-  res.status(201).json({
-    message: "Your request has been received. It is pending confirmation.",
-    id: result.lastInsertRowid
-  });
+    if (
+      !name ||
+      !email ||
+      !country ||
+      !service ||
+      !preferred_date ||
+      !preferred_time
+    ) {
+      return res.status(400).json({
+        error: "Please complete all required fields."
+      });
+    }
+
+    if (
+      typeof name !== "string" ||
+      typeof email !== "string" ||
+      typeof country !== "string" ||
+      typeof service !== "string" ||
+      typeof preferred_date !== "string" ||
+      typeof preferred_time !== "string" ||
+      typeof message !== "undefined" && typeof message !== "string"
+    ) {
+      return res.status(400).json({
+        error: "Please check the information entered."
+      });
+    }
+
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !services.includes(service)
+    ) {
+      return res.status(400).json({
+        error: "Please check your email address and selected service."
+      });
+    }
+
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(preferred_date);
+
+    if (!dateMatch) {
+      return res.status(400).json({
+        error: "Please select a valid date."
+      });
+    }
+
+    const requestedDate = new Date(
+      Number(dateMatch[1]),
+      Number(dateMatch[2]) - 1,
+      Number(dateMatch[3])
+    );
+
+    if (
+      requestedDate.getFullYear() !== Number(dateMatch[1]) ||
+      requestedDate.getMonth() !== Number(dateMatch[2]) - 1 ||
+      requestedDate.getDate() !== Number(dateMatch[3])
+    ) {
+      return res.status(400).json({
+        error: "Please select a valid date."
+      });
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (requestedDate < today) {
+      return res.status(400).json({
+        error: "Please choose a future date."
+      });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO bookings (
+        name,
+        email,
+        country,
+        service,
+        preferred_date,
+        preferred_time,
+        message
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING id`,
+      [
+        name.trim().slice(0, 120),
+        email.trim().slice(0, 200),
+        country.trim().slice(0, 80),
+        service,
+        preferred_date,
+        preferred_time.trim().slice(0, 40),
+        (message || "").trim().slice(0, 1500)
+      ]
+    );
+
+    res.status(201).json({
+      message: "Your request has been received. It is pending confirmation.",
+      id: result.rows[0].id
+    });
+
+  } catch (error) {
+    console.error("Booking submission error:", error);
+
+    res.status(500).json({
+      error: "We could not submit your request. Please try again."
+    });
+  }
 });
 
 // Admin login
@@ -260,7 +289,9 @@ app.post("/api/admin/login", adminLoginLimiter, async (req, res) => {
           });
         }
 
-        res.json({ message: "Signed in successfully." });
+        res.json({
+          message: "Signed in successfully."
+        });
       });
     });
 
@@ -284,64 +315,111 @@ app.post("/api/admin/logout", requireAdmin, (req, res) => {
 
     res.clearCookie("connect.sid");
 
-    res.json({ message: "Signed out successfully." });
+    res.json({
+      message: "Signed out successfully."
+    });
   });
 });
 
 // Retrieve all bookings
-app.get("/api/admin/bookings", requireAdmin, (req, res) => {
-  const bookings = db.prepare(`
-    SELECT *
-    FROM bookings
-    ORDER BY created_at DESC
-  `).all();
+app.get("/api/admin/bookings", requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT *
+      FROM bookings
+      ORDER BY created_at DESC
+    `);
 
-  res.json(bookings);
+    res.json(result.rows);
+
+  } catch (error) {
+    console.error("Retrieve bookings error:", error);
+
+    res.status(500).json({
+      error: "Unable to retrieve bookings."
+    });
+  }
 });
 
 // Update booking status
-app.patch("/api/admin/bookings/:id", requireAdmin, (req, res) => {
-  const allowedStatuses = [
-    "Pending",
-    "Confirmed",
-    "Declined"
-  ];
+app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
+  try {
+    const allowedStatuses = [
+      "Pending",
+      "Confirmed",
+      "Declined"
+    ];
 
-  const status = req.body.status;
-  const bookingId = Number(req.params.id);
+    const status = req.body.status;
+    const bookingId = Number(req.params.id);
 
-  if (!Number.isInteger(bookingId) || bookingId <= 0) {
-    return res.status(400).json({
-      error: "Invalid booking reference."
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      return res.status(400).json({
+        error: "Invalid booking reference."
+      });
+    }
+
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        error: "Invalid booking status."
+      });
+    }
+
+    const result = await pool.query(
+      `UPDATE bookings
+       SET status = $1
+       WHERE id = $2
+       RETURNING id`,
+      [status, bookingId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        error: "Booking not found."
+      });
+    }
+
+    res.json({
+      message: "Booking status updated successfully."
+    });
+
+  } catch (error) {
+    console.error("Update booking error:", error);
+
+    res.status(500).json({
+      error: "Unable to update booking status."
     });
   }
-
-  if (!allowedStatuses.includes(status)) {
-    return res.status(400).json({
-      error: "Invalid booking status."
-    });
-  }
-
-  const result = db.prepare(`
-    UPDATE bookings
-    SET status = ?
-    WHERE id = ?
-  `).run(status, bookingId);
-
-  if (!result.changes) {
-    return res.status(404).json({
-      error: "Booking not found."
-    });
-  }
-
-  res.json({
-    message: "Booking status updated successfully."
-  });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(
-    `Vivienne Essien website running on port ${PORT}`
-  );
-});
+// Create the bookings table before starting the server.
+async function startServer() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS bookings (
+        id BIGSERIAL PRIMARY KEY,
+        name VARCHAR(120) NOT NULL,
+        email VARCHAR(200) NOT NULL,
+        country VARCHAR(80) NOT NULL,
+        service TEXT NOT NULL,
+        preferred_date DATE NOT NULL,
+        preferred_time VARCHAR(40) NOT NULL,
+        message TEXT DEFAULT '',
+        status VARCHAR(20) NOT NULL DEFAULT 'Pending',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    app.listen(PORT, () => {
+      console.log(
+        `Vivienne Essien website running on port ${PORT}`
+      );
+    });
+
+  } catch (error) {
+    console.error("Unable to start the application:", error);
+    process.exit(1);
+  }
+}
+
+startServer();
