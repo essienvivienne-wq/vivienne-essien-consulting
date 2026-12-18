@@ -262,6 +262,12 @@ app.post("/api/admin/login", adminLoginLimiter, async (req, res) => {
   try {
     const validUser = username === process.env.ADMIN_USERNAME;
 
+    console.log("Admin diagnostic:", {
+  submittedPasswordLength: password.length,
+  storedHashLength: process.env.ADMIN_PASSWORD_HASH.length,
+  storedHashPrefix: process.env.ADMIN_PASSWORD_HASH.substring(0, 7)
+});
+    
     const validPassword = await bcrypt.compare(
       password,
       process.env.ADMIN_PASSWORD_HASH
